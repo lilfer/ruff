@@ -1,62 +1,102 @@
+# `manual-loop-counter` (`SIM113`)
+
+```toml
+target-version = "py315"
+lint.select = ["SIM113"]
+```
+
+## Manual loop counters
+
+A counter initialized to zero and incremented once per iteration can be replaced with `enumerate()`. Ruff reports the increment.
+
+```py
 def func():
-    # SIM113
     idx = 0
     for x in range(5):
         g(x, idx)
+        # snapshot: manual-loop-counter
         idx += 1
         h(x)
+```
 
+```snapshot
+error[SIM113]: Use `enumerate()` for index variable `idx` in `for` loop
+ --> src/mdtest_snippet.py:6:9
+  |
+6 |         idx += 1
+  |         ^^^^^^^^
+```
 
+The counter may accompany an accumulator, a destructured loop target, or an assignment that initializes several variables. A `break` before the increment does not prevent the diagnostic.
+
+```py
 def func():
-    # SIM113
     sum = 0
     idx = 0
     for x in range(5):
         if g(x):
             break
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `idx` in `for` loop"
         idx += 1
         sum += h(x, idx)
 
 
 def func():
-    # SIM113
     idx = 0
     for x, y in zip(range(5), range(5)):
         g(x)
         h(x, y)
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `idx` in `for` loop"
         idx += 1
 
 
 def func():
-    # SIM113
     idx = 0
     sum = 0
     for x in range(5):
         sum += h(x, idx)
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `idx` in `for` loop"
         idx += 1
 
 
 def func():
-    # SIM113
     sum, idx = 0, 0
     for x in range(5):
         g(x, idx)
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `idx` in `for` loop"
         idx += 1
         h(x)
+```
 
+## Nonzero initial values
 
+In preview mode, Ruff also reports a counter initialized to a nonzero value.
+
+```py
 def func():
-    # SIM113
     # https://github.com/astral-sh/ruff/pull/21395
     idx = 10
     for x in range(5):
         g(x, idx)
+        # snapshot(preview): manual-loop-counter
         idx += 1
         h(x)
+```
 
+```snapshot
+error[SIM113]: Use `enumerate()` for index variable `idx` in `for` loop
+ --> src/mdtest_snippet.py:7:9
+  |
+7 |         idx += 1
+  |         ^^^^^^^^
+```
 
+## Updates that do not match enumeration
+
+A counter incremented by a different amount or only inside a conditional is accepted.
+
+```py
 def func():
-    # OK (incremented by more than 1)
     idx = 0
     for x in range(5):
         g(x, idx)
@@ -65,16 +105,17 @@ def func():
 
 
 def func():
-    # OK (incremented in `if`)
     idx = 0
     for x in range(5):
         if g(x):
             idx += 1
         h(x)
+```
 
+A `continue` can bypass the increment, including inside `match`, `with`, and `try` statements. These loops are accepted.
 
+```py
 def func():
-    # OK (`continue` in match-case)
     idx = 0
     for x in range(5):
         match g(x):
@@ -88,7 +129,6 @@ def func():
 
 
 def func():
-    # OK (`continue` inside `with` clause)
     idx = 0
     for x in range(5):
         with context as c:
@@ -99,7 +139,6 @@ def func():
 
 
 def func():
-    # OK (incremented in `try` block)
     idx = 0
     for x in range(5):
         try:
@@ -108,17 +147,18 @@ def func():
             h(x)
             continue
         idx += 1
+```
 
+An argument or a value initialized on different branches is not a known starting index.
 
+```py
 def func(idx: 0):
-    # OK (index is an argument)
     for x in range(5):
         g(x, idx)
         idx += 1
 
 
 def func(x: int):
-    # OK (index _may_ be non-zero)
     if x > 0:
         idx = 1
     else:
@@ -127,10 +167,12 @@ def func(x: int):
         g(x, idx)
         idx += 1
         h(x)
+```
 
+Ruff also accepts a counter that is updated more than once, changed conditionally, or used after the loop.
 
+```py
 def func():
-    # OK
     idx = 0
     for x in range(5):
         g(x, idx)
@@ -140,7 +182,6 @@ def func():
 
 
 def func():
-    # OK
     idx = 0
     for x in range(5):
         g(x, idx)
@@ -151,17 +192,20 @@ def func():
 
 
 def func():
-    # OK (index used after loop)
     idx = 0
     for x in range(5):
         g(x, idx)
         idx += 1
         h(x)
     print(idx)
+```
 
+## Nested loops and closures
 
+A counter updated in an inner loop is accepted, including when a nested function reads or rebinds it.
+
+```py
 def func():
-    # OK (index within nested loop)
     idx = 0
     for x in range(5):
         for y in range(5):
@@ -170,7 +214,6 @@ def func():
 
 
 def func():
-    # OK (index used within inner)
     idx = 0
 
     def inner():
@@ -183,7 +226,6 @@ def func():
 
 
 def func():
-    # OK (index used as nonlocal inner)
     idx = 0
 
     def inner():
@@ -194,36 +236,47 @@ def func():
         for y in range(5):
             g(x, idx)
             idx += 1
+```
 
+## Reused counter names
 
+Separate loops can reuse the same counter name. Each manual counter is reported, even after an earlier loop already uses `enumerate()`.
+
+```py
 def func():
-    # SIM113 x2 (same variable name reused in sibling loops)
     i = 0
     for val in [1, 2, 3]:
         print(f"{i}: {val}")
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `i` in `for` loop"
         i += 1
 
     i = 0
     for val in [1, 2, 3]:
         print(f"{i}: {val}")
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `i` in `for` loop"
         i += 1
 
 
 def func():
-    # SIM113 (same variable name reused after an `enumerate` loop)
     for i, val in enumerate([1, 2, 3]):
         print(f"{i}: {val}")
 
     i = 0
     for val in [1, 2, 3]:
         print(f"{i}: {val}")
+        # error: 9 [manual-loop-counter] "Use `enumerate()` for index variable `i` in `for` loop"
         i += 1
+```
 
+## Asynchronous loops
 
+An `async for` loop is accepted.
+
+```py
 async def func():
-    # OK (for loop is async)
     idx = 0
 
     async for x in async_gen():
         g(x, idx)
         idx += 1
+```
