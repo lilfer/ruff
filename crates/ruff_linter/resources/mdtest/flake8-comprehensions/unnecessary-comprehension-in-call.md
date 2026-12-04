@@ -380,12 +380,12 @@ all(x.id for x in bar)
 any(x.id for x in bar)
 all((x.id for x in bar))
 # we don't lint on these in stable yet
-sum([x.val for x in bar])
-min([x.val for x in bar])
-max([x.val for x in bar])
+sum([x.val for x in bar])  # error(preview): [unnecessary-comprehension-in-call]
+min([x.val for x in bar])  # error(preview): [unnecessary-comprehension-in-call]
+max([x.val for x in bar])  # error(preview): [unnecessary-comprehension-in-call]
 
-min({x.id for x in bar})
-max({x.id for x in bar})
+min({x.id for x in bar})  # error(preview): [unnecessary-comprehension-in-call]
+max({x.id for x in bar})  # error(preview): [unnecessary-comprehension-in-call]
 
 # should not be linted...
 sum({x.id for x in bar})
