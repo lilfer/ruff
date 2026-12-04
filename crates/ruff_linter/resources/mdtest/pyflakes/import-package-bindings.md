@@ -37,16 +37,34 @@ fu.bar, fu.baz
 
 ### Package before submodule
 
+In preview, using the package does not mark the separately imported submodule as used.
+
 ```py
 import fu
+# snapshot(preview): unused-import
 import fu.bar
 
 fu.x
 ```
 
+```snapshot
+error[F401]: `fu.bar` imported but unused
+ --> src/mdtest_snippet.py:3:8
+  |
+3 | import fu.bar
+  |        ^^^^^^
+help: Remove unused import: `fu.bar`
+  |
+2 | # snapshot(preview): unused-import
+  - import fu.bar
+3 |
+  |
+```
+
 ### Submodule before package
 
 ```py
+# error(preview): [unused-import] "`fu.bar` imported but unused"
 import fu.bar
 import fu
 
