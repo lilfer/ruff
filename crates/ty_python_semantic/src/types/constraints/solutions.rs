@@ -1719,13 +1719,13 @@ impl<'db, 'budget> SolutionWalker<'db, 'budget> {
                     .source_orders
                     .get_index_of(&source_constraint)
                     .expect("every TDD constraint should have a source order");
-                (constraint, source_order)
+                (constraint, source_order, constraint == source_constraint)
             })
             .collect();
-        typevars.sort_by_key(|(_, source_order)| *source_order);
+        typevars.sort_by_key(|(_, source_order, _)| *source_order);
         let source_orders = typevars
             .iter()
-            .map(|(_, source_order)| *source_order)
+            .map(|(_, source_order, _)| *source_order)
             .collect();
 
         // Then collect the combined lower and upper bounds for each typevar.
@@ -1733,7 +1733,7 @@ impl<'db, 'budget> SolutionWalker<'db, 'budget> {
             FxIndexMap::default();
 
         let mut dependencies = Vec::new();
-        for (id, _) in typevars {
+        for (id, _, is_original) in typevars {
             let constraint = storage.atomic_constraint_data(id);
             let subjects = self.candidate_subjects.entry(id).or_insert_with(|| {
                 constraint.candidate_subjects(
@@ -1770,6 +1770,10 @@ impl<'db, 'budget> SolutionWalker<'db, 'budget> {
                 {
                     dependencies[i].predecessors += 1;
                 }
+            } else if is_original && constraint.provenance().is_evidence() {
+                for (_, index) in [left, right].into_iter().flatten() {
+                    mappings[index].has_original_evidence = true;
+                }
             }
         }
 
@@ -1784,6 +1788,7 @@ impl<'db, 'budget> SolutionWalker<'db, 'budget> {
                 && (node.predecessors != 0 || !node.successors.is_empty())
             {
                 node.lower = solver.lower.clauses.iter().copied().collect();
+                node.has_original_evidence = solver.has_original_evidence;
                 node.successors.shrink_to_fit();
             }
             let Some(mut solution) = continue_if_ok(solver.finish(
